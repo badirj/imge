@@ -22,6 +22,7 @@ test('real Playwright MCP behavior and refs match with and without the proxy', a
 test('real type and fill-form calls mask values and screenshot fields', async () => { await integration('privacy'); }, 30000);
 test('replay UI opens with a session and stops with MCP while keeping recordings', async () => { await integration('player'); }, 30000);
 test('observations, page events, warnings, summary and exports are recorded', async () => { await integration('insights'); }, 60000);
+test('the debug MCP server diagnoses, shows and compares real recorded runs', async () => { await integration('debug'); }, 90000);
 test('warning and snapshot merge logic', () => {
   const first = '- button "Add to cart" [ref=e2]\n- button "Add to cart" [ref=e3]\n- button [ref=e4]';
   expect(targetFromSnapshot({ref:'e2'}, first).warnings).toContain('same-name');

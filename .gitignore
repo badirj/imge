@@ -11,3 +11,4 @@ bench/real-app-output.txt
 __pycache__/
 *.egg-info/
 python/build/
+bench/compare-output.txt

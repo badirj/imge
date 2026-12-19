@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add `imge debug-mcp`, a read-only MCP server that lets coding agents list sessions, diagnose failed runs, read what the agent saw at any step, and compare two runs.
+- Classify failed steps by likely cause (stale ref, missing, ambiguous or covered element, dialog, navigation, timeout, script error, lost login, bot check) with the evidence for each.
 - Add trace v1: a versioned, validated event log (`trace.jsonl`) for sessions recorded from code and cloud providers. Older sessions open unchanged.
 - Add a TypeScript SDK (`@imge/cli/sdk`) with Playwright instrumentation and Stagehand v3/v4 adapters.
 - Add a Python SDK (`python/`) with Browser Use 1.x, Browser Use 0.x and Browser Use Cloud adapters.

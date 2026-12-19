@@ -83,6 +83,18 @@ BROWSERBASE_API_KEY=... npx --yes @imge/cli@latest attach browserbase <session-i
 
 imge records the provider's metadata, logs or telemetry, console and network errors over CDP, and the session video. It connects outward only, never ends the session, and does not store API keys, signed URLs or live view links. Kernel telemetry can also be sent to a local OTLP/HTTP receiver: `imge otlp --port 4318`.
 
+## Debug runs from your coding agent
+
+`imge debug-mcp` is a second, read-only MCP server that lets Claude Code, Cursor or Codex read your recordings: list sessions, get a diagnosis of a failed run (each failed step with a likely cause, the evidence and a hint), see exactly what the agent received and the page state at any step (with the screenshot), and compare two runs of the same task.
+
+It is not in the npm release yet. From a build of this repository, add it next to imge, for example in `~/.claude.json`:
+
+```json
+"imge-debug": { "command": "node", "args": ["/path/to/imge/dist/cli.js", "debug-mcp"] }
+```
+
+Then ask your agent things like "why did the last browser run fail?" or "compare the last two runs". The diagnosis comes from rules over the recording, not from a model. Text from web pages is returned as data, marked as untrusted.
+
 ## Uninstall
 
 Remove imge from one client and restart it:

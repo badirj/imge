@@ -133,8 +133,30 @@ All provider contract tests run against a local server that answers with the res
 | Item | Status | Notes |
 |---|---|---|
 | Capture without changing what the agent sees | planned | Section 6 shows that imge's screenshot and inspection, which run before the proxy returns, give a slow-loading page time to finish. On a real dashboard the agent's next snapshot then shows the loaded page instead of the app shell. A mode that returns first and captures in parallel would remove the effect, at the cost of a screenshot taken slightly after the response. |
-| Failure detection, debugging MCP server, evaluation, the rest of the spec's P1/P2 | planned | Not started. |
+| Failure classification | verified | `src/diagnose.ts`: each failed step gets a likely cause (stale ref, element not found, several matches, covered or disabled element, open dialog, navigation error, closed browser, malformed call, timeout, script error, lost login, bot check), the evidence it rests on and a hint. Rules over recorded data, no model. `test/diagnose.test.ts` (error texts in Playwright and Playwright MCP 0.0.87 form, context rules, warnings, page problems the agent never saw); `test/integration.mjs debug` on real recorded runs. On two real sessions recorded before this work it found a stale ref, MCP client timeouts on long `browser_run_code` calls, and a click blocked by the Next.js dev overlay. |
+| Debugging MCP server (`imge debug-mcp`) | verified | Read-only tools `list_sessions`, `get_session` (summary, diagnosis, timeline), `get_step` (response the agent received, page state, events, model request and response, code, optional screenshot image, paging) and `compare_sessions` (step alignment, first divergence, time changes). `test/integration.mjs debug` records a passing and a failing run through the real proxy and reads both over stdio. Not yet tried from Claude Code or Cursor themselves. |
+| Evaluation and the rest of the spec's P1/P2 | planned | Not started. |
 | Live provider verification | planned | Run the gated live tests with real Browserbase, Kernel and Browser Use Cloud keys. |
+
+## 3a. Roadmap: agents that learn from their runs
+
+The next goal is for each run to make the next one cheaper and more reliable. Each step builds on the one before it.
+
+| # | Step | Status | What it means |
+|---|---|---|---|
+| R.1 | Debugging MCP server and failure classification | verified | Coding agents read recordings as tools: what failed, why it probably failed, what the agent saw. See the two rows above. |
+| R.2 | Workflows from successful runs, replayed without a model | planned | Turn a successful session into a parameterised workflow (values typed by the agent become inputs) and run it with `run_workflow`. Elements are found again by role and name, then visible text, then position; when none match, control goes back to the agent. |
+| R.3 | Site memory | planned | Per site: how elements are found, which pages load slowly, which errors were seen. Agents read it before visiting the site. |
+| R.4 | Recording people | planned | `imge record <url>` opens Chrome and records a person's clicks and typing in the same format, so a workflow can start from a human run. |
+| R.5 | Health checks and repair | planned | Run workflows on a schedule; when one breaks, send an outbound webhook and let an agent repair it once with a model, then save the new version. |
+| R.6 | Trends across runs | planned | Success rate, time and cost of the same task over time. |
+
+Open problems, in order of difficulty:
+
+- **Which values are inputs.** A recorded value may change every run (an email address) or be fixed (a menu label). Guessing wrong breaks the workflow or leaks data into it.
+- **Safe replay.** Steps that cannot be undone (pay, send, delete) must never run without a person's confirmation.
+- **Knowing a run succeeded.** A workflow should only come from a run that met its goal; that needs a check or a judge, not just the absence of errors.
+- **Local-first scheduling.** Schedules and webhooks run on the user's machine and only call out; nothing needs a public endpoint.
 
 ## 4. Compatibility
 

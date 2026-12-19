@@ -182,6 +182,71 @@ try {
     const html = await fetch(`http://127.0.0.1:${playerPort}/api/sessions/${id}/export.html`).then(response => response.text());
     assert.ok(html.includes('window.__IMGE_EXPORT__='), 'export embeds the session');
     assert.ok(!/(?:src|href)="\/assets\//.test(html), 'export needs no server');
+  } else if (mode === 'debug') {
+    // Two real runs recorded by the proxy, then read back through the debug MCP server.
+    const good = await connect('node', [resolve('dist/cli.js'), 'mcp'], imgeEnv({ IMGE_TASK: 'Add a product to cart' }));
+    await good.callTool({ name:'browser_navigate', arguments:{url} });
+    const goodView = await snapshot(good);
+    await good.callTool({ name:'browser_click', arguments:{ element:'Add to cart', target: ref(goodView, 'Add to cart', 1) } });
+    await good.close();
+    const bad = await connect('node', [resolve('dist/cli.js'), 'mcp'], imgeEnv({ IMGE_TASK: 'Add a product to cart' }));
+    await bad.callTool({ name:'browser_navigate', arguments:{url} });
+    await snapshot(bad);
+    assert.ok((await bad.callTool({ name:'browser_click', arguments:{ element:'missing button', target:'e999' } })).isError);
+    await bad.callTool({ name:'browser_navigate', arguments:{ url:'http://127.0.0.1:1/' } });
+    await bad.callTool({ name:'browser_navigate', arguments:{ url:`${url}noisy` } });
+    await bad.callTool({ name:'browser_click', arguments:{ element:'Save', target: ref(await snapshot(bad), 'Save') } });
+    await bad.close();
+
+    const debug = await connect('node', [resolve('dist/cli.js'), 'debug-mcp'], imgeEnv());
+    const call = async (name, args = {}) => {
+      const result = await debug.callTool({ name, arguments: args });
+      return { result, data: result.isError ? null : JSON.parse(result.content[0].text) };
+    };
+    const tools = (await debug.listTools()).tools;
+    assert.deepEqual(tools.map(tool => tool.name), ['list_sessions', 'get_session', 'get_step', 'compare_sessions']);
+    assert.ok(tools.every(tool => tool.annotations?.readOnlyHint));
+    const listed = (await call('list_sessions')).data;
+    assert.equal(listed.total, 2);
+    assert.equal((await call('list_sessions', { failedOnly: true })).data.matching, 1);
+
+    const failed = (await call('get_session', { session: 'latest-failed' })).data;
+    if (process.env.IMGE_DEBUG_DUMP) console.log(JSON.stringify(failed, null, 1));
+    assert.equal(failed.diagnosis.status, 'failed');
+    const categories = failed.diagnosis.failures.map(failure => failure.category);
+    assert.deepEqual(categories, ['stale-ref', 'navigation-failed'], JSON.stringify(failed.diagnosis.failures));
+    assert.ok(failed.diagnosis.failures.every(failure => failure.hint && failure.evidence.length));
+    assert.match(failed.diagnosis.headline, /First at step 3 \(browser_click\): stale-ref/);
+    assert.ok(failed.diagnosis.unseenPageProblems.byType['console-error'] >= 1, JSON.stringify(failed.diagnosis.unseenPageProblems));
+    assert.ok(failed.diagnosis.unseenPageProblems.byType['http-error'] >= 1);
+    assert.equal(failed.timeline.length, failed.session.steps);
+    assert.ok(failed.untrustedContent);
+
+    const passed = (await call('get_session', { session: 'previous' })).data;
+    assert.equal(passed.diagnosis.failures.length, 0);
+    assert.ok(passed.diagnosis.issues.some(issue => issue.category === 'ambiguous-element' && issue.step === 3), JSON.stringify(passed.diagnosis.issues));
+
+    const step = await call('get_step', { session: passed.session.id, step: 3, screenshot: true });
+    assert.equal(step.data.tool, 'browser_click');
+    assert.equal(step.data.target.name, 'Add to cart');
+    assert.match(step.data.pageState.text, /button "Add to cart"/);
+    assert.ok(step.data.response.text.length > 0);
+    const image = step.result.content.find(item => item.type === 'image');
+    assert.ok(image && (await sharp(Buffer.from(image.data, 'base64')).metadata()).width > 0, 'the screenshot comes back as an image');
+    const paged = (await call('get_step', { session: passed.session.id, step: 2, include: ['page'], maxChars: 200 })).data;
+    assert.equal(paged.pageState.text.length, 200);
+    assert.equal(paged.pageState.nextOffset, 200);
+    assert.equal(paged.response, undefined);
+    assert.ok((await call('get_step', { session: 'latest', step: 99 })).result.isError);
+    assert.ok((await call('get_session', { session: '../etc' })).result.isError);
+
+    const compared = (await call('compare_sessions', { a: 'previous', b: 'latest' })).data;
+    if (process.env.IMGE_DEBUG_DUMP) console.log(JSON.stringify(compared, null, 1));
+    assert.equal(compared.sharedSteps, 2);
+    assert.equal(compared.firstDivergence.a.target, 'button "Add to cart"');
+    assert.equal(compared.firstDivergence.b.intent, 'missing button');
+    assert.equal(compared.a.failedSteps, 0);
+    assert.equal(compared.b.failedSteps, 2);
   } else throw new Error('Unknown mode');
   console.log(`${mode} passed`);
 } finally {
