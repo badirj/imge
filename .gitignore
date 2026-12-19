@@ -5,3 +5,9 @@ dist/
 ui/dist/
 *.tgz
 .DS_Store
+bench/results.json
+bench/real-app-results.json
+bench/real-app-output.txt
+__pycache__/
+*.egg-info/
+python/build/

@@ -3,11 +3,19 @@ import type { TargetInfo, Warning } from './schema.js';
 export type SnapshotNode = { role: string; name: string; ref: string; line: string };
 const NODE = /^\s*-\s+(?:<changed>\s+)?([\w-]+)(?:\s+"((?:\\.|[^"])*)")?[^\n]*?\[ref=([^\]]+)\]/gm;
 
+const SNAPSHOT_LINK = /^### (?:Page )?Snapshot(?: r\d+)?\s*\n- \[Snapshot\]\(([^)\n]+)\)/m;
+
+// The file Playwright MCP wrote the page snapshot to, when it sent the agent a link instead of the snapshot.
+export function snapshotFileLink(resultText: string): string | null {
+  return SNAPSHOT_LINK.exec(resultText)?.[1].replace(/#L[\d-]+$/, '') || null;
+}
+
 export function extractAgentView(resultText: string): string {
-  const marker = /^- Page Snapshot:|^### (?:Page )?Snapshot\s*$/m.exec(resultText);
+  const marker = /^- Page Snapshot:|^### (?:Page )?Snapshot(?: r\d+)?\s*$/m.exec(resultText);
   if (marker) {
     const tail = resultText.slice(marker.index + marker[0].length).trimStart();
-    return tail.split(/^### [^\n]+$/m)[0].replace(/^```(?:yaml)?\s*\n?/, '').replace(/\n?```\s*$/, '').trimEnd();
+    const section = tail.split(/^### [^\n]+$/m)[0].replace(/^```(?:yaml)?\s*\n?/, '').replace(/\n?```\s*$/, '').trimEnd();
+    return /^- \[Snapshot\]\([^)]*\)$/.test(section) ? '' : section;
   }
   const firstNode = resultText.search(/^\s*-\s+[\w-]+(?:\s+"[^"]*")?.*\[ref=/m);
   return firstNode >= 0 ? resultText.slice(firstNode).trimEnd() : '';

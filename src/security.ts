@@ -37,3 +37,39 @@ export function sanitizeArguments(toolName: string, args: Record<string, unknown
   }
   return { arguments: safe, secrets };
 }
+
+// Patterns for credentials that must never reach a trace file, whatever field they appear in.
+const SECRET_PATTERNS: [RegExp, string][] = [
+  // Query parameters of signed URLs and tokens in URLs (S3/CloudFront signatures, JWTs, API keys).
+  [/([?&](?:X-Amz-[\w-]+|X-Goog-[\w-]+|Signature|signature|sig|signingKey|signing_key|Policy|Key-Pair-Id|jwt|token|access_token|auth|apiKey|api_key|key|secret|password)=)[^&#\s"'<>]+/g, '$1••••'],
+  [/\b(Bearer|Basic)\s+[\w.~+/=-]{8,}/g, '$1 ••••'],
+  [/\b(sk-(?:ant-|proj-)?|bb_live_|bb_test_|sk_live_|sk_test_|bu_|ghp_|gho_|github_pat_|xox[abp]-|AIza)[\w-]{12,}/g, '$1••••'],
+  [/\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]{8,}/g, '••••'],
+  [/((?:"|\b)(?:api[_-]?key|apikey|x-api-key|x-bb-api-key|x-browser-use-api-key|authorization|cookie|set-cookie|password|passwd|secret|client_secret|access_token|refresh_token|session_token)"?\s*[:=]\s*"?)([^\s",;}&]+)/gi, '$1••••'],
+  // Credentials inside a URL: wss://user:pass@host.
+  [/(\b[a-z][\w+.-]*:\/\/)[^\s/:@"']+:[^\s/@"']+@/gi, '$1••••@'],
+];
+
+export function scrubSecrets(text: string, known: Iterable<string> = []): string {
+  let value = redactText(text, [...known].filter(secret => secret.length >= 4));
+  for (const [pattern, replacement] of SECRET_PATTERNS) value = value.replace(pattern, replacement);
+  return value;
+}
+
+// Applies scrubSecrets to every string inside a JSON-like value.
+export function scrubValue<T>(value: T, known: Iterable<string> = []): T {
+  const secrets = [...known];
+  const visit = (item: unknown): unknown => {
+    if (typeof item === 'string') return scrubSecrets(item, secrets);
+    if (Array.isArray(item)) return item.map(visit);
+    if (item && typeof item === 'object') {
+      const out: Record<string, unknown> = {};
+      for (const [key, inner] of Object.entries(item)) {
+        out[key] = /^(api[_-]?key|apikey|authorization|cookie|password|secret|token|access_token|refresh_token|signingKey|signing_key)$/i.test(key) && typeof inner === 'string' ? '••••' : visit(inner);
+      }
+      return out;
+    }
+    return item;
+  };
+  return visit(value) as T;
+}
